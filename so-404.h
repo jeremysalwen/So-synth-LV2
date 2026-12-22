@@ -114,6 +114,7 @@ typedef struct so_404_t {
   float fpos;
   float freso;
 
+  uint8_t held[128];
   int noteson;
 
 } so_404;

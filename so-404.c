@@ -25,6 +25,16 @@ inline float midi_to_hz(int note) {
   return 440.0 * powf(2.0, (note - 69) / 12.0);
 }
 
+static void release_note(so_404* so, uint8_t note) {
+  int i, j = 0;
+  for (i = 0; i < so->noteson; i++) {
+    if (so->held[i] != note) {
+      so->held[j++] = so->held[i];
+    }
+  }
+  so->noteson = j;
+}
+
 void runSO_404(LV2_Handle arg, uint32_t nframes) {
   so_404* so = (so_404*)arg;
 
@@ -51,7 +61,7 @@ void runSO_404(LV2_Handle arg, uint32_t nframes) {
       if (iter->body.type == so->uris.midi_MidiEvent) {
         const uint8_t* evt = (uint8_t*)(iter + 1);
         if ((evt[0] & MIDI_CHANNELMASK) == (int)(*so->channel_p)) {
-          if ((evt[0] & MIDI_COMMANDMASK) == MIDI_NOTEON) {
+          if ((evt[0] & MIDI_COMMANDMASK) == MIDI_NOTEON && evt[2] > 0) {
             unsigned int note = evt[1];
             so->tfreq = midi_to_hz(note);
             if (so->noteson == 0) {
@@ -61,11 +71,13 @@ void runSO_404(LV2_Handle arg, uint32_t nframes) {
               so->env = so->vel / 127.0;
               so->cdelay = 0;
             }
-            so->noteson += 1;
-          } else if ((evt[0] & MIDI_COMMANDMASK) == MIDI_NOTEOFF) {
-            so->noteson -= 1;
-            if (so->noteson < 0) {
-              so->noteson = 0;
+            release_note(so, note);
+            so->held[so->noteson++] = note;
+          } else if ((evt[0] & MIDI_COMMANDMASK) == MIDI_NOTEOFF ||
+                     (evt[0] & MIDI_COMMANDMASK) == MIDI_NOTEON) {
+            release_note(so, evt[1]);
+            if (so->noteson > 0) {
+              so->tfreq = midi_to_hz(so->held[so->noteson - 1]);
             }
           } else if ((*so->controlmode_p <= 0) &&
                      (evt[0] & MIDI_COMMANDMASK) == MIDI_CONTROL) {
